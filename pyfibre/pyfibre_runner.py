@@ -57,6 +57,9 @@ class PyFibreRunner(HasStrictTraits):
     #: Toggles creation of figures
     save_figures = Bool(False)
 
+    #: Toggles Otsu thresholding on SHG image
+    shg_otsu = Bool(False)
+
     #: Número de núcleos do processador a serem usados (-1 para todos)
     n_jobs = Int(1)
 

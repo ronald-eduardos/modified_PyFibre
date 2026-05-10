@@ -73,6 +73,10 @@ from .pyfibre_cli import PyFibreApplication
     help='Toggles saving of figures'
 )
 @click.option(
+    '--shg_otsu', is_flag=True, default=False,
+    help='Toggles Otsu thresholding on SHG image before FIRE'
+)
+@click.option(
     '--test', is_flag=True, default=False,
     help='Perform run on test image'
 )
@@ -102,18 +106,18 @@ from .pyfibre_cli import PyFibreApplication
 )
 def pyfibre(file_paths, key, sigma, alpha, log_name,
             database_name, debug, profile, ow_metric, ow_segment,
-            ow_network, save_figures, test, n_jobs):
+            ow_network, save_figures, test, n_jobs, shg_otsu):
     """Launches the PyFibre command line app"""
 
     run(list(file_paths), key, sigma, alpha, log_name,
         database_name, debug, profile, ow_metric, ow_segment,
-        ow_network, save_figures, test, n_jobs)
+        ow_network, save_figures, test, n_jobs, shg_otsu)
 
 
 def run(file_paths, key, sigma, alpha, log_name,
         database_name, debug, profile,
         ow_metric, ow_segment,
-        ow_network, save_figures, test, n_jobs):
+        ow_network, save_figures, test, n_jobs, shg_otsu):
 
     if test:
         debug = True
@@ -154,7 +158,8 @@ def run(file_paths, key, sigma, alpha, log_name,
         ow_metric=ow_metric, ow_segment=ow_segment,
         ow_network=ow_network, save_figures=save_figures,
         plugins=plugins,
-        n_jobs=n_jobs
+        n_jobs=n_jobs,
+        shg_otsu=shg_otsu
     )
 
     pyfibre_app.run()

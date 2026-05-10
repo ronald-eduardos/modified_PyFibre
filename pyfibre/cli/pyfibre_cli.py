@@ -36,14 +36,15 @@ class PyFibreApplication(Application):
 
     def __init__(self, sigma=0.5, alpha=0.5,
                  ow_metric=False, ow_segment=False,
-                 ow_network=False, save_figures=False,n_jobs=1,
+                 ow_network=False, save_figures=False,n_jobs=1, shg_otsu=False,
                  **traits):
 
         runner = PyFibreRunner(
             sigma=sigma, alpha=alpha,
             ow_metric=ow_metric, ow_segment=ow_segment,
             ow_network=ow_network, save_figures=save_figures,
-            n_jobs=n_jobs
+            n_jobs=n_jobs,
+            shg_otsu=shg_otsu
         )
 
         super(PyFibreApplication, self).__init__(
