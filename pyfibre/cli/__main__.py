@@ -10,7 +10,28 @@ Last Modified: 18/02/2019
 
 import logging
 import click
-
+import sys
+import os
+# --- INTERCEPTADOR INTELIGENTE DE PARALELISMO ---
+# Verifica o terminal antes de o Python carregar as bibliotecas pesadas.
+# Se `--n_jobs` foi usado e for diferente de 1, ativamos as travas matemáticas.
+_is_parallel = False
+if '--n_jobs' in sys.argv:
+    try:
+        _idx = sys.argv.index('--n_jobs')
+        _val = int(sys.argv[_idx + 1])
+        if _val != 1:
+            _is_parallel = True
+    except (ValueError, IndexError):
+        pass
+        
+if _is_parallel:
+    os.environ["OMP_NUM_THREADS"] = "1"
+    os.environ["OPENBLAS_NUM_THREADS"] = "1"
+    os.environ["MKL_NUM_THREADS"] = "1"
+    os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+    os.environ["NUMEXPR_NUM_THREADS"] = "1"
+# ------------------------------------------------
 from pyfibre.core.base_pyfibre_plugin import BasePyFibrePlugin
 from pyfibre.core.core_pyfibre_plugin import CorePyFibrePlugin
 from pyfibre.utilities import logo, load_plugins
@@ -26,6 +47,10 @@ from .pyfibre_cli import PyFibreApplication
     '--debug', is_flag=True, default=False,
     help="Prints extra debug information in pyfibre.log"
 )
+@click.option(
+       '--n_jobs', help='Número de núcleos do processador a serem usados. -1 para usar todos.',
+       default=1, type=int
+   )
 @click.option(
     '--profile', is_flag=True, default=False,
     help="Run GUI under cProfile, creating .prof and .pstats "
@@ -77,18 +102,18 @@ from .pyfibre_cli import PyFibreApplication
 )
 def pyfibre(file_paths, key, sigma, alpha, log_name,
             database_name, debug, profile, ow_metric, ow_segment,
-            ow_network, save_figures, test):
+            ow_network, save_figures, test, n_jobs):
     """Launches the PyFibre command line app"""
 
     run(list(file_paths), key, sigma, alpha, log_name,
         database_name, debug, profile, ow_metric, ow_segment,
-        ow_network, save_figures, test)
+        ow_network, save_figures, test, n_jobs)
 
 
 def run(file_paths, key, sigma, alpha, log_name,
         database_name, debug, profile,
         ow_metric, ow_segment,
-        ow_network, save_figures, test):
+        ow_network, save_figures, test, n_jobs):
 
     if test:
         debug = True
@@ -128,7 +153,8 @@ def run(file_paths, key, sigma, alpha, log_name,
         database_name=database_name,
         ow_metric=ow_metric, ow_segment=ow_segment,
         ow_network=ow_network, save_figures=save_figures,
-        plugins=plugins
+        plugins=plugins,
+        n_jobs=n_jobs
     )
 
     pyfibre_app.run()
@@ -146,3 +172,5 @@ def run(file_paths, key, sigma, alpha, log_name,
             stats = pstats.Stats(
                 profiler, stream=fp).sort_stats('cumulative')
             stats.print_stats()
+if __name__ == '__main__':
+    pyfibre()

@@ -1,11 +1,32 @@
 import logging
+import os
+from concurrent.futures import ProcessPoolExecutor
 
 from traits.api import (
-    HasStrictTraits, Bool, Float, Tuple)
+    HasStrictTraits, Bool, Float, Tuple, Int)
 
 from pyfibre.core.base_multi_image_reader import WrongFileTypeError
 
 logger = logging.getLogger(__name__)
+
+
+def _process_single_image(file_set, analyser, reader, runner_params):
+    """Função auxiliar isolada para paralelismo.
+    Isolar essa função fora da classe ajuda a evitar problemas de Pickling (serialização).
+    """
+    try:
+        multi_image = reader.load_multi_image(file_set)
+    except (ImportError, WrongFileTypeError):
+        return file_set, None, f'Cannot read image data for {file_set}'
+
+    analyser.multi_image = multi_image
+
+    try:
+        # Analisa a imagem utilizando as opções do pyfibre_runner original
+        databases = analyser.image_analysis(runner_params)
+        return file_set, databases, None
+    except Exception as err:
+        return file_set, None, f'Cannot analyse image data for {file_set}: {str(err)}'
 
 
 class PyFibreRunner(HasStrictTraits):
@@ -36,6 +57,9 @@ class PyFibreRunner(HasStrictTraits):
     #: Toggles creation of figures
     save_figures = Bool(False)
 
+    #: Número de núcleos do processador a serem usados (-1 para todos)
+    n_jobs = Int(1)
+
     def run(self, file_sets, analyser, reader):
         """Generator that returns databases of metrics from each image
         in dictionary. Analyses input image by calculating metrics and
@@ -58,22 +82,55 @@ class PyFibreRunner(HasStrictTraits):
             Calculated metrics for further analysis
         """
 
-        for file_set in file_sets:
+        # Define a quantidade máxima de instâncias de processamento
+        max_workers = os.cpu_count() if self.n_jobs == -1 else self.n_jobs
 
-            try:
-                multi_image = reader.load_multi_image(file_set)
-            except (ImportError, WrongFileTypeError):
-                logger.info(f'Cannot read image data for {file_set}')
-                continue
+        # Se max_workers for 1 ou menos, rodamos no modo antigo (Sequencial)
+        if max_workers <= 1:
+            for file_set in file_sets:
 
-            analyser.multi_image = multi_image
+                try:
+                    multi_image = reader.load_multi_image(file_set)
+                except (ImportError, WrongFileTypeError):
+                    logger.info(f'Cannot read image data for {file_set}')
+                    continue
 
-            try:
-                logger.info(f"Processing image data for {file_set}")
-                databases = analyser.image_analysis(self)
-            except Exception as err:
-                logger.info(f'Cannot analyse image data for {file_set}:'
-                            f' {str(err)}')
-                continue
+                analyser.multi_image = multi_image
 
-            yield databases
+                try:
+                    logger.info(f"Processing image data for {file_set}")
+                    databases = analyser.image_analysis(self)
+                except Exception as err:
+                    logger.info(f'Cannot analyse image data for {file_set}:'
+                                f' {str(err)}')
+                    continue
+
+                yield databases
+
+        # Caso contrário, rodamos com Paralelismo distribuindo as imagens
+        else:
+            logger.info(f"Iniciando processamento paralelo com {max_workers} núcleos...")
+
+            with ProcessPoolExecutor(max_workers=max_workers) as executor:
+                futures = []
+
+                # Submete cada conjunto de imagens como uma tarefa independente para os núcleos
+                for file_set in file_sets:
+                    logger.info(f"Enfileirando image data for {file_set}")
+                    future = executor.submit(
+                        _process_single_image,
+                        file_set,
+                        analyser,
+                        reader,
+                        self
+                    )
+                    futures.append(future)
+
+                # Coleta e retorna os resultados à medida em que cada imagem termina de processar
+                for future in futures:
+                    file_set, databases, error = future.result()
+                    if error:
+                        logger.info(error)
+                    elif databases is not None:
+                        logger.info(f"Finalizado processamento paralelo para {file_set}")
+                        yield databases
