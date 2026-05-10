@@ -77,6 +77,10 @@ from .pyfibre_cli import PyFibreApplication
     help='Toggles Otsu thresholding on SHG image before FIRE'
 )
 @click.option(
+    '--shg_gmm', is_flag=True, default=False,
+    help='Toggles GMM masking based on structure tensor and Hessian before FIRE'
+)
+@click.option(
     '--test', is_flag=True, default=False,
     help='Perform run on test image'
 )
@@ -106,18 +110,20 @@ from .pyfibre_cli import PyFibreApplication
 )
 def pyfibre(file_paths, key, sigma, alpha, log_name,
             database_name, debug, profile, ow_metric, ow_segment,
-            ow_network, save_figures, test, n_jobs, shg_otsu):
+            ow_network, save_figures, test, n_jobs, shg_otsu, shg_gmm):
     """Launches the PyFibre command line app"""
+    if shg_otsu and shg_gmm:
+        raise click.UsageError("The flags --shg_otsu and --shg_gmm cannot be used simultaneously. Please choose only one.")
 
     run(list(file_paths), key, sigma, alpha, log_name,
         database_name, debug, profile, ow_metric, ow_segment,
-        ow_network, save_figures, test, n_jobs, shg_otsu)
+        ow_network, save_figures, test, n_jobs, shg_otsu, shg_gmm)
 
 
 def run(file_paths, key, sigma, alpha, log_name,
         database_name, debug, profile,
         ow_metric, ow_segment,
-        ow_network, save_figures, test, n_jobs, shg_otsu):
+        ow_network, save_figures, test, n_jobs, shg_otsu, shg_gmm):
 
     if test:
         debug = True
@@ -159,7 +165,8 @@ def run(file_paths, key, sigma, alpha, log_name,
         ow_network=ow_network, save_figures=save_figures,
         plugins=plugins,
         n_jobs=n_jobs,
-        shg_otsu=shg_otsu
+        shg_otsu=shg_otsu,
+        shg_gmm=shg_gmm
     )
 
     pyfibre_app.run()
