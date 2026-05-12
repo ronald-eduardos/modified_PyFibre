@@ -304,6 +304,15 @@ class SHGAnalyser(BaseMultiImageAnalyser):
             else:
                 label_fibras = 1
             mascara_fibras = (labels == label_fibras).astype(np.uint8).reshape(self.multi_image.shg_image.shape)
+            
+            # Proteger a legenda de cores (canto inferior esquerdo) para não ser apagada pela máscara
+            size_calc = 0.2 * np.sqrt(self.multi_image.shg_image.size)
+            if size_calc >= 50:
+                s = min(max(50, int(size_calc)), 120)
+                if s % 2 != 0:
+                    s += 1
+                mascara_fibras[-(s // 2):, :s] = 1
+
             # 4. Criar imagem visual do tensor com a máscara aplicada, idêntica à do PyFibre
             from pyfibre.model.tools.figures import create_tensor_image
             tensor_image = create_tensor_image(self.multi_image.shg_image)
