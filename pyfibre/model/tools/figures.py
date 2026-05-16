@@ -51,7 +51,7 @@ def create_figure(image, filename, figsize=(10, 10),
 
     plt.axis('off')
     plt.tight_layout()
-    plt.savefig(filename + '.' + ext)
+    plt.savefig(filename + '.' + ext, bbox_inches='tight', pad_inches=0)
     plt.close()
 
 
