@@ -248,6 +248,9 @@ class SHGAnalyser(BaseMultiImageAnalyser):
             (used to remove noise)
         """
 
+        # Guardar a imagem original antes de qualquer modificação, para uso na criação dos gráficos
+        self._original_shg_image = self.multi_image.shg_image.copy()
+
         logger.debug("Applying AHE to SHG image")
         norm_stack = self.multi_image.preprocess_images()
         image_equal = equalize_adapthist(
@@ -267,9 +270,13 @@ class SHGAnalyser(BaseMultiImageAnalyser):
             original_shg_masked = self.multi_image.shg_image.copy()
 
             # Zera (apaga) o fundo
-            original_shg_masked[~mask] = 0
+            original_shg_masked[~mask] = 1e-6
 
             self._shg_otsu_image = original_shg_masked
+            
+            # Substituir a imagem SHG original pela imagem com fundo zerado (para K-means e métricas)
+            self.multi_image.image_stack[0] = original_shg_masked
+            
             image_nl[image_nl <= thresh] = 1e-6
         if shg_gmm:
             logger.debug("Aplicando GMM thresholding via Tensor de Estrutura e Hessiana")
@@ -332,8 +339,12 @@ class SHGAnalyser(BaseMultiImageAnalyser):
 
             # Criar a imagem SHG preservando intensidades e contrastes originais, zerando apenas o fundo
             shg_gmm_masked = self.multi_image.shg_image.copy()
-            shg_gmm_masked[mascara_fibras == 0] = 0
+            shg_gmm_masked[mascara_fibras == 0] = 1e-6
             self._shg_gmm_shg_mask = shg_gmm_masked
+            
+            # Substituir a imagem SHG original pela imagem com fundo zerado
+            # Assim o algoritmo de segmentação (K-means) utilizará a imagem sem o fundo
+            self.multi_image.image_stack[0] = shg_gmm_masked
 
             # 5. Aplicar a máscara no input do algoritmo FIRE
             image_nl[mascara_fibras == 0] = 1e-6
@@ -411,6 +422,11 @@ class SHGAnalyser(BaseMultiImageAnalyser):
     @log_time(message='FIGURE')
     def create_figures(self):
         """Create and save figures"""
+
+        # Restaurar a imagem original para que os gráficos finais (redes, etc) 
+        # sejam desenhados sobre a imagem original sem corte, conforme comportamento anterior
+        if getattr(self, '_original_shg_image', None) is not None:
+            self.multi_image.image_stack[0] = self._original_shg_image
 
         kwargs = self._figures_kwargs()
 
