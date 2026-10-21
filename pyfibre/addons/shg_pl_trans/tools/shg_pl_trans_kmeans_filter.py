@@ -108,4 +108,11 @@ class SHGPLTransKmeansFilter(BaseKmeansFilter):
         mask, cost = binary_classifier_spherical(
             centres, intensities, boundary)
 
+        # Guardar features de classificação (para visualização)
+        x, y, z = spherical_coords(centres)
+        self._classifier_debug = {
+            'features': np.stack([x, y, z, intensities], axis=-1),
+            'boundary': np.array(boundary),
+        }
+
         return mask, cost

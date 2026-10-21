@@ -20,7 +20,7 @@ from pyfibre.io.object_io import (
 from pyfibre.io.network_io import save_network, load_network
 from pyfibre.io.database_io import save_database, load_database
 from pyfibre.model.tools.network_extraction import (
-    build_network, fibre_network_assignment
+    build_network, fibre_network_assignment, clean_network
 )
 from pyfibre.model.tools.preprocessing import nl_means
 from pyfibre.utilities import flatten_list, log_time
@@ -130,6 +130,7 @@ class SHGAnalyser(BaseMultiImageAnalyser):
         self._shg_otsu_image = None
         self._shg_gmm_image = None
         self._shg_gmm_shg_mask = None
+        self._segmentation_debug = {}
 
     def _save_networks(self):
         """Save networkx Graphs representing fibre networks"""
@@ -347,7 +348,7 @@ class SHGAnalyser(BaseMultiImageAnalyser):
             self.multi_image.image_stack[0] = shg_gmm_masked
 
             # 5. Aplicar a máscara no input do algoritmo FIRE
-            image_nl[mascara_fibras == 0] = 1e-6
+            #image_nl[mascara_fibras == 0] = 1e-6
 
         # Call FIRE algorithm to extract full image network
         logger.debug(
@@ -362,6 +363,30 @@ class SHGAnalyser(BaseMultiImageAnalyser):
             alpha=alpha,
             **self.fire_parameters)
 
+        if shg_gmm:
+            logger.debug("Removendo fibras detectadas fora da máscara GMM")
+            nodes_to_remove = []
+            # Itera sobre todos os nós encontrados pelo FIRE
+            for node, data in self._network.nodes(data=True):
+                coord = data['xy']
+                try:
+                    # Força as coordenadas a serem inteiros puros para o Numpy não reclamar
+                    x, y = int(coord[0]), int(coord[1])
+
+                    # Se o pixel na máscara for 0 (fundo), marcamos o nó para deleção
+                    if mascara_fibras[x, y] == 0:
+                        nodes_to_remove.append(node)
+
+                except Exception as e:
+                    # Se der qualquer tipo de erro nas bordas ou no Numpy,
+                    # consideramos a fibra inválida por segurança
+                    nodes_to_remove.append(node)
+            # Remove os nós inválidos. O NetworkX remove automaticamente as arestas.
+            self._network.remove_nodes_from(nodes_to_remove)
+            
+            # Limpa a rede para remover nós isolados criados pela quebra das arestas
+            self._network = clean_network(self._network)
+
         self._fibre_networks = fibre_network_assignment(self._network)
 
     @log_time(message='SEGMENTATION')
@@ -375,10 +400,14 @@ class SHGAnalyser(BaseMultiImageAnalyser):
 
         """
         logger.debug("Segmenting Fibre and Cell regions")
+        # Dicionário preenchido com as etapas intermediárias
+        # (usado para ilustrar o fluxo de segmentação)
+        self._segmentation_debug = {}
         self._fibre_segments, self._cell_segments = (
             self.multi_image.segmentation_algorithm(
                 self._fibre_networks,
                 scale=scale,
+                debug=self._segmentation_debug,
                 **self.segment_parameters
             )
         )
@@ -441,6 +470,12 @@ class SHGAnalyser(BaseMultiImageAnalyser):
             create_figure(self._shg_gmm_image, self._fig_file + '_tensor_GMM_mask')
         if getattr(self, '_shg_gmm_shg_mask', None) is not None:
             create_figure(self._shg_gmm_shg_mask, self._fig_file + '_SHG_GMM', cmap='gray')
+        if getattr(self, '_segmentation_debug', None):
+            from .tools.segmentation_figures import (
+                create_segmentation_figures)
+            create_segmentation_figures(
+                self._segmentation_debug, self._fig_file)
+
     @log_time(message='ANALYSIS')
     def image_analysis(self, runner):
         """

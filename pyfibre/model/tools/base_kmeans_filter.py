@@ -51,6 +51,7 @@ class BaseKmeansFilter(ABC):
         self.max_no_improvement = max_no_improvement
 
         self._greyscale = None
+        self.debug = {}
 
     def _scale_image(self, image):
         """Create a scaled image with enhanced and smoothed RGB
@@ -149,6 +150,15 @@ class BaseKmeansFilter(ABC):
                 indices = np.where(label_image == label)
                 binary_mask[indices] = True
 
+            # Guardar dados desta execução para visualização
+            self._run_debug.append({
+                'labels': label_image,
+                'centres': centres,
+                'cell_clusters': np.array(label_mask, dtype=bool),
+                'cost': cost,
+                'classifier': getattr(self, '_classifier_debug', None)
+            })
+
             yield binary_mask, cost
 
     def _minimise_mask(self, image, **kwargs):
@@ -168,6 +178,7 @@ class BaseKmeansFilter(ABC):
 
         tot_masks = []
         cost_func = []
+        self._run_debug = []
 
         # Perform multiple runs of K-means clustering algorithm
         for mask, cost in self._cluster_generator(image, **kwargs):
@@ -178,15 +189,22 @@ class BaseKmeansFilter(ABC):
         min_cost = np.argmin(cost_func)
         binary_mask = tot_masks[min_cost]
 
+        # Dados da melhor execução do K-means
+        self.debug.update(self._run_debug[min_cost])
+        self.debug['all_costs'] = list(cost_func)
+
         return binary_mask
 
     def filter_image(self, image, **kwargs):
         """Performs BD filtering on image"""
 
+        self.debug = {}
         image_scaled = self._scale_image(image)
+        self.debug['scaled_image'] = image_scaled
 
         # Obtain best binary mask for cellular regions
         binary_mask = self._minimise_mask(image_scaled)
+        self.debug['raw_cell_mask'] = binary_mask.copy()
 
         # Dilate binary image to smooth regions and remove
         # small holes / objects
@@ -195,6 +213,7 @@ class BaseKmeansFilter(ABC):
         for _ in range(2):
             binary_mask = remove_small_objects(
                 ~binary_mask, min_size=self.min_size)
+        self.debug['clean_cell_mask'] = binary_mask.copy()
 
         self._greyscale = None
 
