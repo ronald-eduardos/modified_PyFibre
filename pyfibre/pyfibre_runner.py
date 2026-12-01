@@ -26,7 +26,8 @@ def _process_single_image(file_set, analyser, reader, runner_params):
         databases = analyser.image_analysis(runner_params)
         return file_set, databases, None
     except Exception as err:
-        return file_set, None, f'Cannot analyse image data for {file_set}: {str(err)}'
+        import traceback
+        return file_set, None, f'Cannot analyse image data for {file_set}: {str(err)}\n{traceback.format_exc()}'
 
 
 class PyFibreRunner(HasStrictTraits):
@@ -107,8 +108,9 @@ class PyFibreRunner(HasStrictTraits):
                     logger.info(f"Processing image data for {file_set}")
                     databases = analyser.image_analysis(self)
                 except Exception as err:
-                    logger.info(f'Cannot analyse image data for {file_set}:'
-                                f' {str(err)}')
+                    import traceback
+                    logger.info(f'Cannot analyse image data for {file_set}:\n'
+                                f'{traceback.format_exc()}')
                     continue
 
                 yield databases
